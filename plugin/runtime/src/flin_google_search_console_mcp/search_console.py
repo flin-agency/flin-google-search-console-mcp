@@ -1,10 +1,17 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Any, Mapping, Sequence
+from typing import Any, Literal, Mapping, Sequence
 
 from .auth import get_credentials
 from .config import ConfigurationError, Settings, load_settings
+
+
+PerformanceScope = Literal["overall", "generativeAi"]
+
+
+class UnsupportedAIReport(ValueError):
+    """An unsupported AI report combination, described without user-supplied values."""
 
 
 ALLOWED_DIMENSIONS = {
@@ -24,6 +31,7 @@ ALLOWED_SEARCH_TYPES = {
     "news",
     "video",
     "web",
+    "webMultimodal",
 }
 
 SEARCH_TYPE_ALIASES = {
@@ -33,6 +41,7 @@ SEARCH_TYPE_ALIASES = {
     "news": "news",
     "video": "video",
     "web": "web",
+    "webmultimodal": "webMultimodal",
 }
 
 ALLOWED_AGGREGATION_TYPES = {
@@ -241,12 +250,40 @@ def _account_payload(account: str | None) -> dict[str, str]:
     return {"account": normalized}
 
 
+def _validate_ai_report(request: Mapping[str, Any]) -> None:
+    search_type = request["type"]
+    if search_type not in {"web", "webMultimodal", "discover"}:
+        raise UnsupportedAIReport("Generative AI reports support web, webMultimodal and discover.")
+
+    dimensions = set(request["dimensions"])
+    filter_dimensions = {
+        entry["dimension"]
+        for group in request.get("dimensionFilterGroups", [])
+        for entry in group["filters"]
+    }
+    report_dimensions = dimensions | filter_dimensions
+    if report_dimensions & {"query", "searchAppearance"}:
+        raise UnsupportedAIReport(
+            "Google does not provide queries or searchAppearance for generative AI. "
+            "Use a page or country breakdown instead."
+        )
+    if search_type == "discover" and "device" in report_dimensions:
+        raise UnsupportedAIReport(
+            "Device breakdowns and filters are available for web and webMultimodal AI reports."
+        )
+    if filter_dimensions & {"date", "hour"}:
+        raise UnsupportedAIReport(
+            "Use start_date and end_date to filter generative AI reports by time."
+        )
+
+
 def build_search_analytics_request(
     *,
     start_date: str,
     end_date: str,
     dimensions: Sequence[str] | None = None,
     search_type: str | None = None,
+    scope: PerformanceScope | None = None,
     aggregation_type: str | None = None,
     data_state: str | None = None,
     row_limit: int | None = None,
@@ -283,6 +320,13 @@ def build_search_analytics_request(
     if normalized_filter_groups:
         request["dimensionFilterGroups"] = normalized_filter_groups
 
+    if scope is not None:
+        if scope not in ("overall", "generativeAi"):
+            raise ValueError("scope must be overall or generativeAi.")
+        if scope == "generativeAi":
+            _validate_ai_report(request)
+        request["scope"] = scope
+
     return request
 
 
@@ -292,6 +336,7 @@ def map_search_analytics_response(
     dimensions: Sequence[str],
     row_limit: int,
     start_row: int,
+    scope: PerformanceScope | None = None,
 ) -> dict[str, Any]:
     normalized_dimensions = list(dimensions)
     rows = response.get("rows", []) or []
@@ -304,17 +349,16 @@ def map_search_analytics_response(
             for index, dimension in enumerate(normalized_dimensions)
             if index < len(keys)
         }
-        items.append(
-            {
-                "dimensions": named_dimensions,
-                "metrics": {
-                    "clicks": _to_int(row.get("clicks")),
-                    "impressions": _to_int(row.get("impressions")),
-                    "ctr": _to_float(row.get("ctr")),
-                    "position": _to_float(row.get("position")),
-                },
-            }
-        )
+        metrics = {
+            "clicks": _to_int(row.get("clicks")),
+            "impressions": _to_int(row.get("impressions")),
+            "ctr": _to_float(row.get("ctr")),
+        }
+        if scope == "generativeAi":
+            metrics = {name: value for name, value in metrics.items() if row.get(name) is not None}
+        else:
+            metrics["position"] = _to_float(row.get("position"))
+        items.append({"dimensions": named_dimensions, "metrics": metrics})
 
     meta = {
         "response_aggregation_type": response.get("responseAggregationType"),
@@ -392,6 +436,7 @@ def query_performance(
     end_date: str,
     dimensions: Sequence[str] | None = None,
     search_type: str | None = None,
+    scope: PerformanceScope | None = None,
     aggregation_type: str | None = None,
     data_state: str | None = None,
     row_limit: int | None = None,
@@ -411,6 +456,7 @@ def query_performance(
         end_date=end_date,
         dimensions=dimensions,
         search_type=search_type,
+        scope=scope,
         aggregation_type=aggregation_type,
         data_state=data_state,
         row_limit=row_limit,
@@ -436,6 +482,7 @@ def query_performance(
         dimensions=normalized_dimensions,
         row_limit=normalized_row_limit,
         start_row=normalized_start_row,
+        scope=scope,
     )
 
     return {
@@ -445,6 +492,7 @@ def query_performance(
         "end_date": request["endDate"],
         "dimensions": normalized_dimensions,
         "search_type": request.get("type", "web"),
+        **({"scope": scope} if scope is not None else {}),
         "aggregation_type": request.get("aggregationType"),
         "data_state": request.get("dataState"),
         "items": mapped["items"],
@@ -458,6 +506,7 @@ def get_site_summary(
     start_date: str,
     end_date: str,
     search_type: str | None = None,
+    scope: PerformanceScope | None = None,
     data_state: str | None = None,
     service: Any | None = None,
     credentials: Any | None = None,
@@ -470,6 +519,7 @@ def get_site_summary(
         end_date=end_date,
         dimensions=[],
         search_type=search_type,
+        scope=scope,
         data_state=data_state,
         row_limit=1,
         start_row=0,
@@ -479,11 +529,12 @@ def get_site_summary(
         account=account,
     )
 
-    metrics = (
-        result["items"][0]["metrics"]
-        if result["items"]
-        else {"clicks": 0, "impressions": 0, "ctr": 0.0, "position": 0.0}
-    )
+    if result["items"]:
+        metrics = result["items"][0]["metrics"]
+    elif scope == "generativeAi":
+        metrics = None
+    else:
+        metrics = {"clicks": 0, "impressions": 0, "ctr": 0.0, "position": 0.0}
 
     return {
         **_account_payload(account),
@@ -491,6 +542,7 @@ def get_site_summary(
         "start_date": result["start_date"],
         "end_date": result["end_date"],
         "search_type": result["search_type"],
+        **({"scope": scope} if scope is not None else {}),
         "metrics": metrics,
         "meta": result["meta"],
     }

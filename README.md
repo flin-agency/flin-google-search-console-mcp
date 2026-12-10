@@ -37,6 +37,22 @@ Das bestehende `health_check` und seine Felder bleiben erhalten.
 
 ## Datenumfang und Rechte
 
+### KI-Impressionen, Klicks und CTR
+
+«Wie viele Impressionen und Klicks erhielt meine Property im November 2026 aus
+AI Overviews und dem AI Mode? Wie hoch war die CTR und welcher Anteil aller
+Web-Impressionen entfiel auf diese KI-Funktionen?»
+
+Für die KI-Zahlen verwendet `get_site_summary` den Parameter `scope="generativeAi"`.
+Für den Anteil teilt man die KI-Impressionen durch die Impressionen derselben
+Property im selben Zeitraum und Suchtyp mit `scope="overall"`. Die Gesamtzahl
+enthält die KI-Impressionen bereits. Google weist AI Overviews und AI Mode
+gemeinsam aus. Die Historie beginnt am 18. Mai 2026. Multimodale Suche
+(`webMultimodal`) und Discover (`discover`) lassen sich separat abfragen.
+[Google Search Central](https://developers.google.com/search/blog/2026/12/search-console-api-ai-platforms)
+
+### Zugriff und Datenabdeckung
+
 Der Server liest Daten; er ändert keine Properties und beantragt keine Indexierung.
 Performance-Leserechte genügen für Performance-Abfragen; für den vollständigen
 Funktionsumfang einen Full User verwenden. Eine pauschale Owner-Pflicht besteht
@@ -396,6 +412,7 @@ Supported knobs include:
 - `dimensions`
 - `filters`
 - `search_type`
+- `scope` (`overall` or `generativeAi`)
 - `aggregation_type`
 - `data_state`
 - `row_limit`
@@ -562,6 +579,6 @@ Follow the [release checklist](docs/release.md), commit and push the reviewed
 changes, then tag the prepared version:
 
 ```bash
-git tag v0.1.8
-git push origin v0.1.8
+git tag v0.1.9
+git push origin v0.1.9
 ```

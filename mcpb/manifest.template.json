@@ -88,23 +88,23 @@
     },
     {
       "name": "get_site_summary",
-      "description": "Summarise clicks, impressions, CTR and position."
+      "description": "Summarise overall performance or clicks, impressions and CTR from generative AI."
     },
     {
       "name": "query_performance",
-      "description": "Query performance with dimensions and filters."
+      "description": "Query overall or generative AI performance with dimensions and filters."
     },
     {
       "name": "get_top_queries",
-      "description": "Find the top search queries."
+      "description": "Find the top individual search queries for overall performance."
     },
     {
       "name": "get_top_pages",
-      "description": "Find the top pages."
+      "description": "Find the top pages by clicks for overall or generative AI performance."
     },
     {
       "name": "get_dimension_breakdown",
-      "description": "Break down performance by one dimension."
+      "description": "Break down overall or generative AI performance by one dimension."
     },
     {
       "name": "inspect_url",

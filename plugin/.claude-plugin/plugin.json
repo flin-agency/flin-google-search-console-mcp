@@ -1,8 +1,8 @@
 {
   "name": "flin-search-console",
   "displayName": "flin Search Console",
-  "version": "0.1.8",
-  "description": "Read Google Search Console performance and URL indexing status in Claude Code. Requires your own Google Desktop OAuth client.",
+  "version": "0.1.9",
+  "description": "Read Google Search Console performance, including generative AI clicks and impressions, and inspect URL indexing status in Claude Code. Requires your own Google Desktop OAuth client.",
   "author": {
     "name": "flin GmbH",
     "email": "flin@flin.agency",

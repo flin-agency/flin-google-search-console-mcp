@@ -32,6 +32,8 @@ async def verify_server(parameters: StdioServerParameters, expected_version: str
                 assert tool.annotations.readOnlyHint is True
                 assert tool.annotations.destructiveHint is False
                 assert tool.annotations.openWorldHint is (tool.name not in {"health_check", "connection_status"})
+                if tool.name in {"get_site_summary", "get_top_pages", "get_dimension_breakdown", "query_performance"}:
+                    assert "scope" in tool.inputSchema["properties"]
             status = await client.call_tool("connection_status", {})
             assert not status.isError
             assert status.structuredContent == {
@@ -53,6 +55,10 @@ async def verify_server(parameters: StdioServerParameters, expected_version: str
             })
             assert failure.isError
             assert "invalid_arguments" in failure.content[0].text
+            ai_queries = await client.call_tool("get_top_queries", {
+                "start_date": "2026-11-01", "end_date": "2026-11-30", "scope": "generativeAi",
+            })
+            assert ai_queries.isError and "overall" in ai_queries.content[0].text
 
 
 async def check_bundle(bundle: Path, wheel: Path | None = None) -> None:
@@ -97,7 +103,7 @@ async def check_bundle(bundle: Path, wheel: Path | None = None) -> None:
             "GOOGLE_SEARCH_CONSOLE_TOKEN_PATH": str(root / "test-tokens" / "token.json"),
             "GOOGLE_SEARCH_CONSOLE_TOKEN_DIR": str(root / "test-tokens"),
         })
-        for key in ("UV_CACHE_DIR", "UV_PYTHON_INSTALL_DIR"):
+        for key in ("UV_CACHE_DIR", "UV_PYTHON_INSTALL_DIR", "UV_TOOL_DIR"):
             if key in os.environ:
                 environment[key] = os.environ[key]
         arguments = [substitute(value) for value in config["args"]]

@@ -243,6 +243,57 @@ def test_get_site_summary_returns_aggregate_metrics() -> None:
     assert resource.calls[0]["body"]["dimensions"] == []
 
 
+@pytest.mark.parametrize(("scope", "response", "metrics"), [
+    ("generativeAi", {}, None),
+    ("generativeAi", {"rows": [{"clicks": 0, "impressions": 8, "ctr": 0, "position": 0}]},
+     {"clicks": 0, "impressions": 8, "ctr": 0.0}),
+    ("generativeAi", {"rows": [{"impressions": 8}]}, {"impressions": 8}),
+    ("overall", {"rows": [{"clicks": 2, "impressions": 8, "ctr": 0.25, "position": 4}]},
+     {"clicks": 2, "impressions": 8, "ctr": 0.25, "position": 4.0}),
+    (None, {}, {"clicks": 0, "impressions": 0, "ctr": 0.0, "position": 0.0}),
+])
+def test_summary_respects_scope_and_distinguishes_empty_ai_reports(scope, response, metrics):
+    resource = FakeSearchAnalyticsResource(response)
+    result = get_site_summary(
+        site_url="sc-domain:example.com", start_date="2026-05-01", end_date="2026-05-31",
+        scope=scope, service=FakeService(searchanalytics_resource=resource),
+    )
+    assert result["metrics"] == metrics
+    assert result["meta"]["rows_returned"] == len(response.get("rows", []))
+    body = resource.calls[0]["body"]
+    if scope is None:
+        assert "scope" not in body and "scope" not in result
+    else:
+        assert body["scope"] == result["scope"] == scope
+
+
+@pytest.mark.parametrize(("arguments", "message"), [
+    ({"search_type": "image"}, "webMultimodal"),
+    ({"search_type": "googleNews"}, "webMultimodal"),
+    ({"dimensions": ["country", "query"]}, "queries"),
+    ({"dimensions": ["searchAppearance"]}, "searchAppearance"),
+    ({"filters": [{"dimension": "query", "expression": "private"}]}, "queries"),
+    ({"filters": [{"dimension": "searchAppearance", "expression": "private"}]}, "searchAppearance"),
+    ({"search_type": "discover", "dimensions": ["device"]}, "Device"),
+    ({"search_type": "discover", "filters": [{"dimension": "device", "expression": "MOBILE"}]}, "Device"),
+    ({"filters": [{"dimension": "date", "expression": "2026-11-01"}]}, "start_date"),
+])
+def test_unsupported_ai_reports_fail_before_calling_google(arguments, message):
+    resource = FakeSearchAnalyticsResource({})
+    with pytest.raises(search_console_module.UnsupportedAIReport, match=message) as exc:
+        query_performance(
+            site_url="sc-domain:example.com", start_date="2026-11-01", end_date="2026-11-30",
+            scope="generativeAi", service=FakeService(searchanalytics_resource=resource), **arguments,
+        )
+    assert resource.calls == []
+    assert "private" not in str(exc.value)
+
+
+def test_unknown_scope_cannot_fall_back_to_overall():
+    with pytest.raises(ValueError, match="scope"):
+        build_search_analytics_request(start_date="2026-11-01", end_date="2026-11-30", scope="ai")
+
+
 def test_query_performance_calls_search_analytics_with_normalized_request() -> None:
     resource = FakeSearchAnalyticsResource(
         response={"rows": [], "responseAggregationType": "auto"}

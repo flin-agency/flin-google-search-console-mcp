@@ -34,6 +34,42 @@ Use this guide when operating `flin-google-search-console-mcp` from Claude or MC
 - `get_dimension_breakdown` is the quick helper for `country`, `device`, `searchAppearance`, or `date`
 - `query_performance` is the full-power tool when you need combinations, filters, or paging
 
+### Generative AI performance
+
+Pass `scope: "generativeAi"` to `get_site_summary`, `get_top_pages`,
+`get_dimension_breakdown` or `query_performance`. Choose `web` (text searches),
+`webMultimodal` (such as Google Lens) or `discover`. Search combines AI Overviews
+and AI Mode. The API provides clicks, impressions and CTR from 2026-05-18.
+Individual search queries and average position are unavailable.
+[Google API announcement](https://developers.google.com/search/blog/2026/12/search-console-api-ai-platforms)
+
+| Search type | Group by | Filter by |
+| --- | --- | --- |
+| `web`, `webMultimodal` | Page, country, device, date, hour | Page, country, device |
+| `discover` | Page, country, date, hour | Page, country |
+
+Use `start_date` and `end_date` for the date range and `data_state: "hourly_all"`
+for hourly rows. The following `query_performance` arguments request AI performance
+by page for searches in Switzerland.
+
+```json
+{
+  "site_url": "sc-domain:example.com",
+  "start_date": "2026-11-01",
+  "end_date": "2026-11-30",
+  "scope": "generativeAi",
+  "search_type": "web",
+  "dimensions": ["page"],
+  "filters": [{"dimension": "country", "expression": "CHE"}]
+}
+```
+
+CTR is a fraction (`0.025` means 2.5%). To calculate the AI share of impressions,
+divide the AI property total by the `overall` total for the same period and search
+type. Overall already includes AI. An empty AI report has `meta.rows_returned: 0`
+and an AI summary then returns `metrics: null`. Report the share only when both
+totals are available and the denominator is positive.
+
 ## Useful dimensions
 
 - `query`

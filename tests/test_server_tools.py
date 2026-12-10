@@ -2,13 +2,16 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 import asyncio
+import json
 
+from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
+from googleapiclient.http import HttpMockSequence
 from httplib2 import Response
 from mcp.shared.memory import create_connected_server_and_client_session
 import pytest
 
-from flin_google_search_console_mcp import server
+from flin_google_search_console_mcp import search_console, server
 
 
 def test_mcp_advertises_read_only_annotations() -> None:
@@ -25,6 +28,61 @@ def test_mcp_advertises_read_only_annotations() -> None:
                 assert tool.annotations.openWorldHint is (tool.name not in {"health_check", "connection_status"})
 
     asyncio.run(list_tools())
+
+
+@pytest.mark.parametrize(("tool", "search_type", "arguments", "dimensions"), [
+    ("get_site_summary", "web", {}, []),
+    ("get_top_pages", "discover", {}, ["page"]),
+    ("get_dimension_breakdown", "webMultimodal", {"dimension": "device"}, ["device"]),
+    ("get_dimension_breakdown", "web", {"dimension": "hour", "data_state": "hourly_all"}, ["hour"]),
+    ("query_performance", "web", {"dimensions": ["date", "page"], "start_row": 10,
+                                  "filters": [{"dimension": "country", "expression": "CHE"}]}, ["date", "page"]),
+])
+def test_ai_reports_from_mcp_client_to_google_http(monkeypatch, tool, search_type, arguments, dimensions):
+    metrics = {"clicks": 3, "impressions": 40, "ctr": 0.075}
+    keys = ["test-" + dimension for dimension in dimensions]
+    response = {"rows": [{"keys": keys, **metrics}]}
+    http = HttpMockSequence([({"status": "200"}, json.dumps(response))])
+    service = build("searchconsole", "v1", http=http, static_discovery=True)
+    monkeypatch.setattr(search_console, "get_search_console_service", lambda **kwargs: service)
+
+    async def run_report():
+        async with create_connected_server_and_client_session(server.mcp) as client:
+            return await client.call_tool(tool, {
+                "site_url": "sc-domain:example.com", "start_date": "2026-11-01", "end_date": "2026-11-30",
+                "scope": "generativeAi", "search_type": search_type, **arguments,
+            })
+
+    result = asyncio.run(run_report())
+    assert not result.isError
+    payload = result.structuredContent
+    assert payload["scope"] == "generativeAi"
+    assert payload["search_type"] == search_type
+    if tool == "get_site_summary":
+        assert payload["metrics"] == metrics
+    else:
+        assert payload["items"] == [{"dimensions": dict(zip(dimensions, keys)), "metrics": metrics}]
+
+    [(uri, method, raw_body, _)] = http.request_sequence
+    assert method == "POST" and "/searchAnalytics/query" in uri
+    body = json.loads(raw_body)
+    assert body["scope"] == "generativeAi" and body["type"] == search_type
+    assert body["dimensions"] == dimensions
+    if "filters" in arguments:
+        assert body["dimensionFilterGroups"][0]["filters"] == [
+            {"dimension": "country", "operator": "equals", "expression": "CHE"}
+        ]
+        assert body["startRow"] == 10
+    if "data_state" in arguments:
+        assert body["dataState"] == "hourly_all"
+
+
+def test_ai_query_breakdown_returns_actionable_mcp_error():
+    with pytest.raises(server.ToolError, match="invalid_arguments: .*queries"):
+        server.query_performance(
+            site_url="sc-domain:example.com", start_date="2026-11-01", end_date="2026-11-30",
+            dimensions=["query"], scope="generativeAi",
+        )
 
 
 @pytest.mark.parametrize(

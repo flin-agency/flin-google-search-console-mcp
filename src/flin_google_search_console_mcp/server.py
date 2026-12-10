@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Sequence
+from typing import Any, Literal, Sequence
 
 from googleapiclient.errors import HttpError
 
@@ -35,6 +35,8 @@ from .auth import AuthenticationError, AuthenticationRequiredError, describe_aut
 from . import __version__
 from .config import ConfigurationError, load_settings, missing_required_env_vars
 from .search_console import (
+    PerformanceScope,
+    UnsupportedAIReport,
     get_dimension_breakdown as get_dimension_breakdown_data,
     get_site_summary as get_site_summary_data,
     get_top_pages as get_top_pages_data,
@@ -49,7 +51,8 @@ mcp = FastMCP(
     name="flin-google-search-console-mcp",
     instructions=(
         "Read-only MCP server for Google Search Console performance analysis and URL inspection. "
-        "No write operations are exposed."
+        "For AI Overviews, AI Mode or generative AI in Discover, request scope='generativeAi'. "
+        "The default overall scope already includes generative AI."
     ),
 )
 
@@ -87,9 +90,11 @@ def _tool_error(exc: Exception) -> ToolError:
         message = "request_timeout: The request timed out. Try again."
     elif isinstance(exc, OSError):
         message = "io_error: Check token storage permissions and network connectivity."
+    elif isinstance(exc, UnsupportedAIReport):
+        message = f"invalid_arguments: {exc}"
     elif isinstance(exc, ValueError):
         message = (
-            "invalid_arguments: Check the dates, property, dimensions, filters, "
+            "invalid_arguments: Check the dates, property, search type, scope, dimensions, filters, "
             "and pagination values."
         )
     else:
@@ -207,14 +212,20 @@ def get_site_summary(
     search_type: str = "web",
     data_state: str | None = None,
     account: str | None = None,
+    scope: PerformanceScope | None = None,
 ) -> dict[str, Any]:
-    """Get aggregate performance metrics for a property over a date range."""
+    """Get property totals for a date range. The default overall scope includes generative AI.
+
+    Set scope='generativeAi' for clicks, impressions and CTR from web, webMultimodal or
+    discover. AI history begins 2026-05-18. An empty AI report has metrics=null.
+    """
     try:
         result = get_site_summary_data(
             site_url=site_url,
             start_date=start_date,
             end_date=end_date,
             search_type=search_type,
+            scope=scope,
             data_state=data_state,
             account=account,
         )
@@ -236,8 +247,15 @@ def query_performance(
     start_row: int = 0,
     filters: list[dict[str, str]] | None = None,
     account: str | None = None,
+    scope: PerformanceScope | None = None,
 ) -> dict[str, Any]:
-    """Query Search Analytics performance data with explicit dimensions and filters."""
+    """Query Search Analytics with dimensions, filters and pagination.
+
+    Use scope='generativeAi' for clicks, impressions and CTR in web, webMultimodal or
+    discover. Group by page, country, date or hour (data_state='hourly_all').
+    Page and country filters are supported. Both web types also support device.
+    Google reports AI Overviews and AI Mode together.
+    """
     try:
         result = query_performance_data(
             site_url=site_url,
@@ -245,6 +263,7 @@ def query_performance(
             end_date=end_date,
             dimensions=dimensions,
             search_type=search_type,
+            scope=scope,
             aggregation_type=aggregation_type,
             data_state=data_state,
             row_limit=row_limit,
@@ -268,14 +287,16 @@ def get_top_queries(
     start_row: int = 0,
     filters: list[dict[str, str]] | None = None,
     account: str | None = None,
+    scope: Literal["overall"] | None = None,
 ) -> dict[str, Any]:
-    """Get top query rows for a property over a date range."""
+    """Get top individual search queries for overall performance. For AI data use get_top_pages."""
     try:
         result = get_top_queries_data(
             site_url=site_url,
             start_date=start_date,
             end_date=end_date,
             search_type=search_type,
+            scope=scope,
             data_state=data_state,
             row_limit=row_limit,
             start_row=start_row,
@@ -298,14 +319,16 @@ def get_top_pages(
     start_row: int = 0,
     filters: list[dict[str, str]] | None = None,
     account: str | None = None,
+    scope: PerformanceScope | None = None,
 ) -> dict[str, Any]:
-    """Get top page rows for a property over a date range."""
+    """Get pages ranked by clicks. Use scope='generativeAi' for AI clicks, impressions and CTR."""
     try:
         result = get_top_pages_data(
             site_url=site_url,
             start_date=start_date,
             end_date=end_date,
             search_type=search_type,
+            scope=scope,
             data_state=data_state,
             row_limit=row_limit,
             start_row=start_row,
@@ -329,8 +352,11 @@ def get_dimension_breakdown(
     start_row: int = 0,
     filters: list[dict[str, str]] | None = None,
     account: str | None = None,
+    scope: PerformanceScope | None = None,
 ) -> dict[str, Any]:
-    """Get a single-dimension Search Analytics breakdown."""
+    """Break down performance by one dimension. With scope='generativeAi', use page, country,
+    date, hour (data_state='hourly_all'), or device for web and webMultimodal.
+    """
     try:
         result = get_dimension_breakdown_data(
             dimension=dimension,
@@ -338,6 +364,7 @@ def get_dimension_breakdown(
             start_date=start_date,
             end_date=end_date,
             search_type=search_type,
+            scope=scope,
             data_state=data_state,
             row_limit=row_limit,
             start_row=start_row,

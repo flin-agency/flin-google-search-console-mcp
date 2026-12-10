@@ -49,6 +49,8 @@ location. Custom token-path overrides from another installation are not migrated
   complete calendar month.”
 - “For [PROPERTY] and that same period, show the top ten queries and top ten pages.”
 - “For [PROPERTY], break down the same period by device.”
+- «Show clicks, impressions and CTR from AI Overviews and AI Mode for [PROPERTY]
+  last month. What share of overall web impressions came from these features?»
 - “Inspect the indexing status of [URL] within [PROPERTY].”
 
 Replace the bracketed values with a property and URL you are authorized to query.
