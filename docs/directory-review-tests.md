@@ -18,8 +18,10 @@ Do not store credentials or returned customer data in this repository.
 
 | Tool | Inputs | Expected result |
 | --- | --- | --- |
+| `connection_status` | no arguments | Server version and local setup status |
 | `health_check` | no arguments | `oauth_required` before login; no browser or Google request from this check |
 | `list_sites` | no arguments | Browser OAuth if needed, then accessible properties; test property included |
+| `get_site` | exact `site_url` from `list_sites` | Permission level and, for platform properties, the platform and optional handle |
 | `get_site_summary` | `site_url=PROPERTY`, `start_date=START`, `end_date=END`, `data_state=final` | Clicks, impressions, CTR and position; compare with equivalent GSC filters |
 | `query_performance` | same property/dates, `dimensions=[date]`, `row_limit=10` | Up to ten daily rows and metadata |
 | `get_top_queries` | same property/dates, `row_limit=10` | Up to ten query rows |
@@ -40,15 +42,14 @@ to verify the core functionality. Select another valid period if necessary.
   Never revoke an employee's unrelated production access as a test.
 - Restart Claude Code and list properties again. The token should be reusable or
   refreshable unless Google revoked or expired the authorization.
-- Verify the advertised tool annotations: all eight read-only, non-destructive;
-  only `health_check` is closed-world. Google-facing tools are open-world.
+- Verify that all tools advertise read-only access. Only `health_check` and `connection_status` are local.
 - Confirm configuration values and live token contents never appear in tool output.
 
 ## Automatic checks
 
 `scripts/check_plugin.py` and `scripts/check_mcpb.py` extract and launch the actual
 artifacts with dummy credentials and an isolated token directory. They check MCP
-startup, all eight tool declarations, annotations, health configuration and error
+startup, tool and parameter descriptions, annotations, health configuration and error
 responses. They do not sign in, read real tokens or request Search Console data.
 
 Use the private submission channel for reviewer access details. Record a result

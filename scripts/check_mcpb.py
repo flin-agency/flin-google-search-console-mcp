@@ -16,7 +16,7 @@ from mcp.client.stdio import stdio_client
 
 
 EXPECTED_TOOLS = {
-    "connection_status", "health_check", "list_sites", "get_site_summary", "query_performance",
+    "connection_status", "health_check", "list_sites", "get_site", "get_site_summary", "query_performance",
     "get_top_queries", "get_top_pages", "get_dimension_breakdown", "inspect_url",
 }
 
@@ -24,7 +24,8 @@ EXPECTED_TOOLS = {
 async def verify_server(parameters: StdioServerParameters, expected_version: str | None = None) -> None:
     async with stdio_client(parameters) as (read, write):
         async with ClientSession(read, write, read_timeout_seconds=timedelta(seconds=180)) as client:
-            await client.initialize()
+            initialized = await client.initialize()
+            assert "generativeAi" in initialized.instructions and "get_site" in initialized.instructions
             response = await client.list_tools()
             assert {tool.name for tool in response.tools} == EXPECTED_TOOLS
             for tool in response.tools:
@@ -33,7 +34,12 @@ async def verify_server(parameters: StdioServerParameters, expected_version: str
                 assert tool.annotations.destructiveHint is False
                 assert tool.annotations.openWorldHint is (tool.name not in {"health_check", "connection_status"})
                 if tool.name in {"get_site_summary", "get_top_pages", "get_dimension_breakdown", "query_performance"}:
-                    assert "scope" in tool.inputSchema["properties"]
+                    fields = tool.inputSchema["properties"]
+                    assert "generativeAi" in fields["scope"]["description"]
+                    assert "webMultimodal" in fields["search_type"]["description"]
+                    assert "sc-creator-profile:" in fields["site_url"]["description"]
+                if tool.name in {"list_sites", "get_site"}:
+                    assert "handle" in tool.description and "sc-creator-profile:" in tool.description
             status = await client.call_tool("connection_status", {})
             assert not status.isError
             assert status.structuredContent == {
@@ -50,6 +56,8 @@ async def verify_server(parameters: StdioServerParameters, expected_version: str
                 )
             assert health.structuredContent["status"] == "oauth_required"
             assert health.structuredContent["default_site_url"] == "sc-domain:example.com"
+            invalid_site = await client.call_tool("get_site", {"site_url": " "})
+            assert invalid_site.isError and "invalid_arguments" in invalid_site.content[0].text
             failure = await client.call_tool("query_performance", {
                 "start_date": "invalid-date", "end_date": "2026-01-31",
             })
@@ -118,7 +126,7 @@ async def check_bundle(bundle: Path, wheel: Path | None = None) -> None:
         assert {tool["name"] for tool in manifest["tools"]} == EXPECTED_TOOLS
         await verify_server(parameters, manifest["version"])
         assert not (root / "test-tokens").exists(), "Smoke test must never start OAuth or write tokens."
-        print(f"Bundle {manifest['version']}: 9 tools, configuration and error responses verified.")
+        print(f"Bundle {manifest['version']}: {len(EXPECTED_TOOLS)} tools, descriptions, configuration and error responses verified.")
 
 
 def main() -> None:

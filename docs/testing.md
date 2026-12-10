@@ -91,8 +91,10 @@ npx -y @modelcontextprotocol/inspector --cli \
 
 Expected:
 
+- `connection_status`
 - `health_check`
 - `list_sites`
+- `get_site`
 - `get_site_summary`
 - `query_performance`
 - `get_top_queries`
@@ -249,7 +251,7 @@ Before each release:
 The candidate wheel override tests unpublished server code without changing the
 distributed manifest. After PyPI publication, run the smoke test without `--wheel`
 to verify the actual PyPI route. `check_updates.py` uses a private local index
-and one unchanged launcher/cache: 0.1.8 -> 0.1.9, ignoring 0.1.10rc1, 0.2.0 and 1.0.0. Nothing is
+and one unchanged launcher/cache: 0.1.8 -> 0.1.10, ignoring 0.1.11rc1, 0.2.0 and 1.0.0. Nothing is
 published and no Google account is accessed by this test.
 
 The fixture asserts unchanged OAuth settings and token bytes/mtime/permissions

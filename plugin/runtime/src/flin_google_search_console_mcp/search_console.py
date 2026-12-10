@@ -330,6 +330,21 @@ def build_search_analytics_request(
     return request
 
 
+def _search_metrics(
+    row: Mapping[str, Any], *, search_type: str, scope: PerformanceScope | None
+) -> dict[str, float | int]:
+    metrics = {
+        "clicks": _to_int(row.get("clicks")),
+        "impressions": _to_int(row.get("impressions")),
+        "ctr": _to_float(row.get("ctr")),
+    }
+    if scope == "generativeAi":
+        return {name: value for name, value in metrics.items() if row.get(name) is not None}
+    if search_type not in {"discover", "googleNews"}:
+        metrics["position"] = _to_float(row.get("position"))
+    return metrics
+
+
 def map_search_analytics_response(
     *,
     response: Mapping[str, Any],
@@ -337,6 +352,7 @@ def map_search_analytics_response(
     row_limit: int,
     start_row: int,
     scope: PerformanceScope | None = None,
+    search_type: str = "web",
 ) -> dict[str, Any]:
     normalized_dimensions = list(dimensions)
     rows = response.get("rows", []) or []
@@ -349,15 +365,7 @@ def map_search_analytics_response(
             for index, dimension in enumerate(normalized_dimensions)
             if index < len(keys)
         }
-        metrics = {
-            "clicks": _to_int(row.get("clicks")),
-            "impressions": _to_int(row.get("impressions")),
-            "ctr": _to_float(row.get("ctr")),
-        }
-        if scope == "generativeAi":
-            metrics = {name: value for name, value in metrics.items() if row.get(name) is not None}
-        else:
-            metrics["position"] = _to_float(row.get("position"))
+        metrics = _search_metrics(row, search_type=search_type, scope=scope)
         items.append({"dimensions": named_dimensions, "metrics": metrics})
 
     meta = {
@@ -400,6 +408,19 @@ def get_search_console_service(
     )
 
 
+def _map_site(entry: Mapping[str, Any]) -> dict[str, Any]:
+    site: dict[str, Any] = {
+        "site_url": str(entry.get("siteUrl", "")),
+        "permission_level": str(entry.get("permissionLevel", "")),
+    }
+    platform = entry.get("platformProperty")
+    if isinstance(platform, Mapping):
+        details = {key: platform[key] for key in ("platform", "handle") if platform.get(key)}
+        if details:
+            site["platform_property"] = details
+    return site
+
+
 def list_sites(
     *,
     service: Any | None = None,
@@ -413,13 +434,7 @@ def list_sites(
     response = resolved_service.sites().list().execute()
     entries = response.get("siteEntry", []) or []
 
-    items = [
-        {
-            "site_url": str(entry.get("siteUrl", "")),
-            "permission_level": str(entry.get("permissionLevel", "")),
-        }
-        for entry in entries
-    ]
+    items = [_map_site(entry) for entry in entries]
     items.sort(key=lambda item: item["site_url"])
 
     return {
@@ -427,6 +442,20 @@ def list_sites(
         "count": len(items),
         "items": items,
     }
+
+
+def get_site(
+    *,
+    site_url: str | None = None,
+    service: Any | None = None,
+    credentials: Any | None = None,
+    settings: Settings | None = None,
+    account: str | None = None,
+) -> dict[str, Any]:
+    resolved_site_url = _resolve_site_url_for_request(site_url=site_url, settings=settings)
+    resolved_service = service or get_search_console_service(credentials=credentials, account=account)
+    entry = resolved_service.sites().get(siteUrl=resolved_site_url).execute()
+    return {**_account_payload(account), **_map_site(entry)}
 
 
 def query_performance(
@@ -483,6 +512,7 @@ def query_performance(
         row_limit=normalized_row_limit,
         start_row=normalized_start_row,
         scope=scope,
+        search_type=request["type"],
     )
 
     return {
@@ -534,7 +564,7 @@ def get_site_summary(
     elif scope == "generativeAi":
         metrics = None
     else:
-        metrics = {"clicks": 0, "impressions": 0, "ctr": 0.0, "position": 0.0}
+        metrics = _search_metrics({}, search_type=result["search_type"], scope=scope)
 
     return {
         **_account_payload(account),

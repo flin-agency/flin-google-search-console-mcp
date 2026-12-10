@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from urllib.parse import quote, urlsplit
 import asyncio
 import json
 
@@ -18,7 +19,7 @@ def test_mcp_advertises_read_only_annotations() -> None:
     async def list_tools():
         async with create_connected_server_and_client_session(server.mcp) as client:
             response = await client.list_tools()
-            assert len(response.tools) == 9
+            assert len(response.tools) == 10
             for tool in response.tools:
                 assert tool.annotations is not None
                 assert tool.annotations.title
@@ -77,6 +78,64 @@ def test_ai_reports_from_mcp_client_to_google_http(monkeypatch, tool, search_typ
         assert body["dataState"] == "hourly_all"
 
 
+@pytest.mark.parametrize(("platform", "profile_path", "handle", "search_type", "scope"), [
+    ("youtube", "youtube.com/channel/UCExample", "@example", "web", "generativeAi"),
+    ("instagram", "instagram.com/user/123456", None, "webMultimodal", "generativeAi"),
+    ("tiktok", "tiktok.com/user/xyz", "@example", "discover", "generativeAi"),
+    ("x", "x.com/user/7654321", None, "googleNews", "overall"),
+    ("youtube", "youtube.com/channel/UCExample", None, "news", "overall"),
+    ("instagram", "instagram.com/user/123456", "@example", "discover", "overall"),
+])
+def test_platform_from_discovery_to_google_performance(monkeypatch, platform, profile_path, handle, search_type, scope):
+    site_url = "sc-creator-profile:" + profile_path
+    details = {"platform": platform}
+    if handle is not None:
+        details["handle"] = handle
+    profile = {"siteUrl": site_url, "permissionLevel": "siteFullUser", "platformProperty": details}
+    website = {"siteUrl": "https://example.com/", "permissionLevel": "siteOwner"}
+    metrics = {"clicks": 3, "impressions": 40, "ctr": 0.075}
+    if search_type == "news" and scope == "overall":
+        metrics["position"] = 4.5
+    http = HttpMockSequence([
+        ({"status": "200"}, json.dumps({"siteEntry": [profile, website]})),
+        ({"status": "200"}, json.dumps(profile)),
+        ({"status": "200"}, json.dumps({"rows": [metrics]})),
+    ])
+    service = build("searchconsole", "v1", http=http, static_discovery=True)
+    def select_service(*, credentials, account):
+        assert account == "work"
+        return service
+    monkeypatch.setattr(search_console, "get_search_console_service", select_service)
+
+    async def report():
+        async with create_connected_server_and_client_session(server.mcp) as client:
+            listing = await client.call_tool("list_sites", {"account": "work"})
+            assert not listing.isError
+            items = listing.structuredContent["items"]
+            assert items == [
+                {"site_url": website["siteUrl"], "permission_level": "siteOwner"},
+                {"site_url": site_url, "permission_level": "siteFullUser", "platform_property": details},
+            ]
+            selected = await client.call_tool("get_site", {"site_url": items[1]["site_url"], "account": "work"})
+            assert not selected.isError
+            assert selected.structuredContent == {"ok": True, "account": "work", **items[1]}
+            result = await client.call_tool("get_site_summary", {
+                "site_url": selected.structuredContent["site_url"], "account": "work",
+                "start_date": "2026-11-01", "end_date": "2026-11-30", "search_type": search_type, "scope": scope,
+            })
+            assert not result.isError
+            assert result.structuredContent["metrics"] == metrics
+
+    asyncio.run(report())
+    sites_path = "/webmasters/v3/sites"
+    profile_path_encoded = sites_path + "/" + quote(site_url, safe="")
+    assert [(method, urlsplit(uri).path) for uri, method, _, _ in http.request_sequence] == [
+        ("GET", sites_path), ("GET", profile_path_encoded), ("POST", profile_path_encoded + "/searchAnalytics/query"),
+    ]
+    body = json.loads(http.request_sequence[-1][2])
+    assert body["type"] == search_type and body["scope"] == scope
+
+
 def test_ai_query_breakdown_returns_actionable_mcp_error():
     with pytest.raises(server.ToolError, match="invalid_arguments: .*queries"):
         server.query_performance(
@@ -90,6 +149,7 @@ def test_ai_query_breakdown_returns_actionable_mcp_error():
     [
         ("health_check", "load_settings", {}),
         ("list_sites", "list_sites_data", {}),
+        ("get_site", "get_site_data", {"site_url": "sc-domain:example.com"}),
         ("get_site_summary", "get_site_summary_data", {"start_date": "2026-04-01", "end_date": "2026-04-10"}),
         ("query_performance", "query_performance_data", {"start_date": "2026-04-01", "end_date": "2026-04-10"}),
         ("get_top_queries", "get_top_queries_data", {"start_date": "2026-04-01", "end_date": "2026-04-10"}),

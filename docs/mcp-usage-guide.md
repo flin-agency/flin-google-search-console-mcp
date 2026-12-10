@@ -26,6 +26,26 @@ Use this guide when operating `flin-google-search-console-mcp` from Claude or MC
 - URL-prefix properties look like `https://www.example.com/`
 - `inspect_url` requires the inspected URL to belong to the property
 
+### Platform properties
+
+Use `list_sites` to find a YouTube, Instagram, TikTok or X profile by
+`platform_property.platform` and optional `handle`. Pass the exact returned
+`site_url` to `get_site` for details or to a performance tool for metrics.
+The ID can contain a channel or user identifier that differs from the handle.
+
+| Question | Tool and inputs |
+| --- | --- |
+| Which Google properties belong to this account? | `list_sites`, optionally with `account` |
+| Which profile does this ID identify? | `get_site` with the `sc-creator-profile:` ID from that list |
+| How visible is the profile on Google? | `get_site_summary` with that ID and `search_type` such as `web`, `discover`, `news` or `googleNews` |
+| Which profile content earned AI clicks? | `get_top_pages` with that ID, `scope: "generativeAi"` and `web`, `webMultimodal` or `discover` |
+
+Platform history starts when the property is verified in Search Console. For AI
+reports, the earliest possible date is the later of verification and 2026-05-18.
+To compare a website and a profile, query each exact ID for the same period and
+search type. Property owners configure the separate daily BigQuery bulk export
+in Search Console settings. [Google's announcement](https://developers.google.com/search/blog/2026/12/search-console-api-ai-platforms)
+
 ## Search Analytics usage guidance
 
 - `get_site_summary` is the fastest answer for overall visibility

@@ -326,6 +326,17 @@ def test_query_performance_calls_search_analytics_with_normalized_request() -> N
     ]
 
 
+@pytest.mark.parametrize("search_type", ["discover", "googleNews"])
+def test_empty_reports_for_surfaces_without_position(search_type):
+    resource = FakeSearchAnalyticsResource({})
+    result = get_site_summary(
+        site_url="sc-domain:example.com", start_date="2026-11-01", end_date="2026-11-30",
+        search_type=search_type, service=FakeService(searchanalytics_resource=resource),
+    )
+    assert result["metrics"] == {"clicks": 0, "impressions": 0, "ctr": 0.0}
+    assert result["meta"]["rows_returned"] == 0
+
+
 def test_list_sites_returns_named_account_when_provided() -> None:
     resource = FakeSitesResource(
         response={

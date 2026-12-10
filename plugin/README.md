@@ -3,8 +3,10 @@
 ![flin Search Console icon](icon.svg)
 
 Read Google Search Console performance and URL indexing information in Claude Code.
-Explore clicks, impressions, click-through rate, average position, top queries,
-top pages, and device or country breakdowns using eight focused tools. The server
+Use `list_sites` and `get_site` to find a website or a YouTube, Instagram, TikTok
+or X profile, including the handle Google provides. Use its `site_url` to read
+Google Search, Discover or News performance. For generative AI clicks,
+impressions and CTR, set `scope` to `generativeAi` on a supported report. The server
 requests only Google's `webmasters.readonly` scope. It cannot change properties,
 submit sitemaps, request indexing, or edit your website.
 
@@ -49,6 +51,7 @@ location. Custom token-path overrides from another installation are not migrated
   complete calendar month.”
 - “For [PROPERTY] and that same period, show the top ten queries and top ten pages.”
 - “For [PROPERTY], break down the same period by device.”
+- «List my platform properties and their handles. For my YouTube channel, show the pages that earned clicks from generative AI in Google Search last month.»
 - «Show clicks, impressions and CTR from AI Overviews and AI Mode for [PROPERTY]
   last month. What share of overall web impressions came from these features?»
 - “Inspect the indexing status of [URL] within [PROPERTY].”

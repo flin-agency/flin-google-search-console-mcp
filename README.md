@@ -51,6 +51,20 @@ gemeinsam aus. Die Historie beginnt am 18. Mai 2026. Multimodale Suche
 (`webMultimodal`) und Discover (`discover`) lassen sich separat abfragen.
 [Google Search Central](https://developers.google.com/search/blog/2026/12/search-console-api-ai-platforms)
 
+### Plattform-Properties für YouTube, Instagram, TikTok und X
+
+«Liste meine Plattform-Properties mit Plattform und Handle auf. Wie viele
+KI-Impressionen und Klicks erhielt mein YouTube-Kanal im November über die Google-Websuche?»
+
+`list_sites` liefert die freigegebenen Properties, `get_site` die Angaben zu
+einer einzelnen Property. Beide liefern für Plattformkonten `platform_property.platform`
+und den Handle, wenn Google ihn zurückgibt. Für Leistungsberichte übernimmt
+der MCP die genaue `sc-creator-profile:`-Kennung aus `site_url`. Die Zahlen messen
+die Sichtbarkeit des Profils auf Google. Die Historie einer Plattform-Property
+beginnt mit ihrer Verifizierung. Den täglichen BigQuery-Export richten
+Property-Inhaber:innen in den Search-Console-Einstellungen ein.
+[Google Sites API](https://developers.google.com/webmaster-tools/v1/sites) · [BigQuery-Export](https://support.google.com/webmasters/answer/12918484)
+
 ### Zugriff und Datenabdeckung
 
 Der Server liest Daten; er ändert keine Properties und beantragt keine Indexierung.
@@ -367,22 +381,20 @@ Run get_top_pages for site_url sc-domain:example.com from 2026-04-01 to 2026-04-
 Run inspect_url for site_url sc-domain:example.com and inspection_url https://example.com/.
 ```
 
-## Property Format: Domain vs URL-prefix
-
-This is one of the most common setup mistakes.
-
-Examples:
+## Property identifiers
 
 - Domain property: `sc-domain:example.com`
 - URL-prefix property: `https://www.example.com/`
+- Platform property: `sc-creator-profile:tiktok.com/user/xyz`
 
-Use the exact property string returned by `list_sites`. Do not guess.
+Use the exact `site_url` returned by `list_sites`. Google supplies the platform and optional handle separately.
 
 ## What This MCP Exposes
 
 - `connection_status` (local, no sign-in or Google request)
 - `health_check`
-- `list_sites`
+- `list_sites` (websites and platform profiles)
+- `get_site` (one property, its permission level and available platform metadata)
 - `get_site_summary`
 - `query_performance`
 - `get_top_queries`
@@ -579,6 +591,6 @@ Follow the [release checklist](docs/release.md), commit and push the reviewed
 changes, then tag the prepared version:
 
 ```bash
-git tag v0.1.9
-git push origin v0.1.9
+git tag v0.1.10
+git push origin v0.1.10
 ```

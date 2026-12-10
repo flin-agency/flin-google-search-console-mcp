@@ -1,8 +1,8 @@
 {
   "name": "flin-search-console",
   "displayName": "flin Search Console",
-  "version": "0.1.9",
-  "description": "Read Google Search Console performance, including generative AI clicks and impressions, and inspect URL indexing status in Claude Code. Requires your own Google Desktop OAuth client.",
+  "version": "0.1.10",
+  "description": "Measure Google Search, Discover and News performance for websites and social or video profiles. Read generative AI clicks, impressions and CTR, look up platform handles, and inspect website URLs. Requires a Google Desktop OAuth client.",
   "author": {
     "name": "flin GmbH",
     "email": "flin@flin.agency",
@@ -15,7 +15,9 @@
     "search-console",
     "seo",
     "analytics",
-    "read-only"
+    "read-only",
+    "generative-ai",
+    "platform-properties"
   ],
   "icon": "./icon.svg",
   "documentationUrl": "https://github.com/flin-agency/flin-google-search-console-mcp/blob/main/plugin/README.md",
@@ -39,7 +41,7 @@
     "default_site_url": {
       "type": "string",
       "title": "Default Search Console property (optional)",
-      "description": "An exact property identifier, for example sc-domain:example.com. Leave empty to choose per request.",
+      "description": "Exact site_url from list_sites, including sc-domain: and sc-creator-profile: identifiers. Leave empty to choose per request.",
       "required": false,
       "default": ""
     }

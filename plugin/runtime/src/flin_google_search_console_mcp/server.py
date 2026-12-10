@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from typing import Any, Literal, Sequence
+from typing import Annotated, Any, Literal, Sequence
 
 from googleapiclient.errors import HttpError
+from pydantic import Field
 
 try:
     from mcp.server.fastmcp import FastMCP
@@ -38,6 +39,7 @@ from .search_console import (
     PerformanceScope,
     UnsupportedAIReport,
     get_dimension_breakdown as get_dimension_breakdown_data,
+    get_site as get_site_data,
     get_site_summary as get_site_summary_data,
     get_top_pages as get_top_pages_data,
     get_top_queries as get_top_queries_data,
@@ -47,12 +49,46 @@ from .search_console import (
 )
 
 
+PropertyId = Annotated[str | None, Field(
+    description="Exact site_url from list_sites, including the sc-creator-profile: ID for a platform "
+                "account. Omit to use the configured default. Get the ID from Google even when you know the handle.",
+    examples=["sc-domain:example.com", "sc-creator-profile:tiktok.com/user/xyz"],
+)]
+SearchType = Annotated[str, Field(
+    description="Use web for text search, webMultimodal for image-based searches such as Google Lens, "
+                "or discover for Discover. Overall performance also supports image, video, news "
+                "(Search News tab) and googleNews (Google News app and website).",
+    examples=["web", "webMultimodal", "discover"],
+)]
+ReportFilters = Annotated[list[dict[str, str]] | None, Field(
+    description="Filters are combined with AND. Each needs a dimension and expression. The default "
+                "operator is equals. For generativeAi, filter by page or country, and by device on web "
+                "or webMultimodal. Use start_date and end_date for the time range.",
+    examples=[[{"dimension": "country", "operator": "equals", "expression": "CHE"}]],
+)]
+AI_DIMENSIONS = (
+    "For generativeAi use page, country, date, hour (with data_state='hourly_all'), "
+    "or device for web and webMultimodal. Individual query and searchAppearance breakdowns "
+    "are available only in supported overall reports."
+)
+ReportScope = Annotated[PerformanceScope | None, Field(
+    description="Use generativeAi for clicks, impressions and CTR from AI Overviews and AI Mode "
+                "combined in Search, or AI features in Discover. The default overall already includes "
+                "this traffic. Individual queries and average position are unavailable for generativeAi.",
+    examples=["generativeAi", "overall"],
+)]
+
+
 mcp = FastMCP(
     name="flin-google-search-console-mcp",
     instructions=(
         "Read-only MCP server for Google Search Console performance analysis and URL inspection. "
-        "For AI Overviews, AI Mode or generative AI in Discover, request scope='generativeAi'. "
-        "The default overall scope already includes generative AI."
+        "Use list_sites to discover websites and platform properties (YouTube, Instagram, TikTok, X). "
+        "Use get_site for the platform and optional handle. Pass the exact returned site_url to performance tools. "
+        "For AI Overviews and AI Mode combined, or AI in Discover, use scope='generativeAi' with search_type "
+        "web, webMultimodal or discover. This returns clicks, impressions and CTR. Overall already includes AI. "
+        "AI history starts 2026-05-18. Platform history starts at verification. "
+        "Daily BigQuery bulk export is configured separately in Search Console settings."
     ),
 )
 
@@ -190,12 +226,14 @@ def health_check(account: str | None = None) -> dict[str, Any]:
     }
 
 
-@_read_only_tool("List Search Console properties")
+@_read_only_tool("List website and platform properties")
 def list_sites(account: str | None = None) -> dict[str, Any]:
-    """List properties available to the selected Google account before choosing a site to analyse.
+    """Find accessible websites and YouTube, Instagram, TikTok or X properties (Google sites.list).
 
+    Each item includes site_url and permission_level. Platform entries can include
+    platform_property.platform and an optional handle. Use the exact sc-creator-profile:
+    site_url in get_site and performance tools to measure visibility on Google.
     Opens Google sign-in in the browser if needed and saves or refreshes the local token.
-    Does not modify Search Console properties.
     """
     try:
         result = list_sites_data(account=account)
@@ -204,20 +242,37 @@ def list_sites(account: str | None = None) -> dict[str, Any]:
         raise _tool_error(exc) from None
 
 
+@_read_only_tool("Get website or platform property details")
+def get_site(site_url: PropertyId = None, account: str | None = None) -> dict[str, Any]:
+    """Look up one property and its permission level with Google sites.get.
+
+    For a sc-creator-profile: ID from list_sites, the result can also contain
+    platform_property.platform (YouTube, Instagram, TikTok or X) and the optional handle.
+    Pass the returned site_url to get_site_summary for Google Search, Discover or News metrics.
+    Platform performance history begins when the property was verified in Search Console.
+    """
+    try:
+        return {"ok": True, **get_site_data(site_url=site_url, account=account)}
+    except Exception as exc:
+        raise _tool_error(exc) from None
+
+
 @_read_only_tool("Summarise Search Console performance")
 def get_site_summary(
     start_date: str,
     end_date: str,
-    site_url: str | None = None,
-    search_type: str = "web",
+    site_url: PropertyId = None,
+    search_type: SearchType = "web",
     data_state: str | None = None,
     account: str | None = None,
-    scope: PerformanceScope | None = None,
+    scope: ReportScope = None,
 ) -> dict[str, Any]:
-    """Get property totals for a date range. The default overall scope includes generative AI.
+    """Get website or platform totals. The default overall scope includes generative AI.
 
     Set scope='generativeAi' for clicks, impressions and CTR from web, webMultimodal or
-    discover. AI history begins 2026-05-18. An empty AI report has metrics=null.
+    discover. AI history begins 2026-05-18 or the platform verification date, whichever
+    is later. An empty AI report has metrics=null. For the AI share of impressions, divide
+    the AI total by the overall total for the same property, dates and search type.
     """
     try:
         result = get_site_summary_data(
@@ -238,18 +293,18 @@ def get_site_summary(
 def query_performance(
     start_date: str,
     end_date: str,
-    site_url: str | None = None,
-    dimensions: Sequence[str] | None = None,
-    search_type: str = "web",
+    site_url: PropertyId = None,
+    dimensions: Annotated[Sequence[str] | None, Field(description=AI_DIMENSIONS, examples=[["page", "country"]])] = None,
+    search_type: SearchType = "web",
     aggregation_type: str | None = None,
     data_state: str | None = None,
     row_limit: int = 1000,
     start_row: int = 0,
-    filters: list[dict[str, str]] | None = None,
+    filters: ReportFilters = None,
     account: str | None = None,
-    scope: PerformanceScope | None = None,
+    scope: ReportScope = None,
 ) -> dict[str, Any]:
-    """Query Search Analytics with dimensions, filters and pagination.
+    """Query Search Analytics for one website or platform property with dimensions, filters and pagination.
 
     Use scope='generativeAi' for clicks, impressions and CTR in web, webMultimodal or
     discover. Group by page, country, date or hour (data_state='hourly_all').
@@ -280,12 +335,12 @@ def query_performance(
 def get_top_queries(
     start_date: str,
     end_date: str,
-    site_url: str | None = None,
-    search_type: str = "web",
+    site_url: PropertyId = None,
+    search_type: SearchType = "web",
     data_state: str | None = None,
     row_limit: int = 1000,
     start_row: int = 0,
-    filters: list[dict[str, str]] | None = None,
+    filters: ReportFilters = None,
     account: str | None = None,
     scope: Literal["overall"] | None = None,
 ) -> dict[str, Any]:
@@ -312,16 +367,19 @@ def get_top_queries(
 def get_top_pages(
     start_date: str,
     end_date: str,
-    site_url: str | None = None,
-    search_type: str = "web",
+    site_url: PropertyId = None,
+    search_type: SearchType = "web",
     data_state: str | None = None,
     row_limit: int = 1000,
     start_row: int = 0,
-    filters: list[dict[str, str]] | None = None,
+    filters: ReportFilters = None,
     account: str | None = None,
-    scope: PerformanceScope | None = None,
+    scope: ReportScope = None,
 ) -> dict[str, Any]:
-    """Get pages ranked by clicks. Use scope='generativeAi' for AI clicks, impressions and CTR."""
+    """Rank website pages or platform content URLs by Google clicks.
+
+    Use scope='generativeAi' for clicks, impressions and CTR in AI search features or Discover.
+    """
     try:
         result = get_top_pages_data(
             site_url=site_url,
@@ -344,17 +402,17 @@ def get_top_pages(
 def get_dimension_breakdown(
     start_date: str,
     end_date: str,
-    dimension: str,
-    site_url: str | None = None,
-    search_type: str = "web",
+    dimension: Annotated[str, Field(description=AI_DIMENSIONS, examples=["country"])],
+    site_url: PropertyId = None,
+    search_type: SearchType = "web",
     data_state: str | None = None,
     row_limit: int = 1000,
     start_row: int = 0,
-    filters: list[dict[str, str]] | None = None,
+    filters: ReportFilters = None,
     account: str | None = None,
-    scope: PerformanceScope | None = None,
+    scope: ReportScope = None,
 ) -> dict[str, Any]:
-    """Break down performance by one dimension. With scope='generativeAi', use page, country,
+    """Break down website or platform performance. With scope='generativeAi', use page, country,
     date, hour (data_state='hourly_all'), or device for web and webMultimodal.
     """
     try:

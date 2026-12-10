@@ -2,8 +2,8 @@
   "manifest_version": "0.4",
   "name": "flin-google-search-console-mcp",
   "display_name": "flin Search Console",
-  "description": "Analyse Google Search Console performance and inspect URLs with read-only access.",
-  "long_description": "Connect your Google account to explore clicks, impressions, queries, pages and indexing status in Claude Desktop. A Google Cloud Desktop OAuth client with the Search Console API enabled is required. Google sign-in opens in your browser on the first data request. OAuth tokens are stored locally; requests go to Google and results return to Claude. This extension exposes no Search Console write operations. At every server start, automatically checks PyPI for the latest stable server version in the supported 0.1 series (>=0.1.8,<0.2). Restart Claude to apply server updates; active sessions are not interrupted. Internet access is required at startup. Private extension configuration updates may still require a new bundle.",
+  "description": "Read Google Search Console AI and platform performance, find profile handles and inspect URLs.",
+  "long_description": "Find websites and YouTube, Instagram, TikTok or X profiles in Google Search Console. Look up each platform and optional handle, then reuse the exact property ID to query Google Search, Discover or News. Use scope='generativeAi' for clicks, impressions and CTR in AI Overviews and AI Mode combined, multimodal search or Discover. A Google Cloud Desktop OAuth client with the Search Console API enabled is required. Google sign-in opens in your browser on the first data request. OAuth tokens are stored locally; requests go to Google and results return to Claude. This extension exposes no Search Console write operations. At every server start, automatically checks PyPI for the latest stable server version in the supported 0.1 series (>=0.1.8,<0.2). Restart Claude to apply server updates; active sessions are not interrupted. Internet access is required at startup. Private extension configuration updates may still require a new bundle.",
   "author": {
     "name": "flin GmbH",
     "email": "flin@flin.agency",
@@ -68,7 +68,7 @@
     "default_site_url": {
       "type": "string",
       "title": "Default Search Console property (optional)",
-      "description": "For example sc-domain:example.com or https://www.example.com/. You can also choose a property in each request.",
+      "description": "Exact site_url from list_sites, for example sc-domain:example.com or a sc-creator-profile: ID. You can also choose a property in each request.",
       "default": "",
       "required": false
     }
@@ -84,15 +84,19 @@
     },
     {
       "name": "list_sites",
-      "description": "List accessible Search Console properties."
+      "description": "Find websites and YouTube, Instagram, TikTok or X properties. Returns the site_url, permission level, platform and optional handle."
+    },
+    {
+      "name": "get_site",
+      "description": "Read one property by its exact site_url. For a sc-creator-profile: property, look up the platform and handle when available."
     },
     {
       "name": "get_site_summary",
-      "description": "Summarise overall performance or clicks, impressions and CTR from generative AI."
+      "description": "Get website or platform totals. Use scope='generativeAi' for clicks, impressions and CTR in web, webMultimodal or discover."
     },
     {
       "name": "query_performance",
-      "description": "Query overall or generative AI performance with dimensions and filters."
+      "description": "Query a website or sc-creator-profile: ID by date, page, country or device. Use scope='generativeAi' for AI performance. Device breakdowns for AI apply to the two web search types."
     },
     {
       "name": "get_top_queries",
@@ -100,11 +104,11 @@
     },
     {
       "name": "get_top_pages",
-      "description": "Find the top pages by clicks for overall or generative AI performance."
+      "description": "Rank website pages or platform content URLs by clicks for overall or generative AI performance."
     },
     {
       "name": "get_dimension_breakdown",
-      "description": "Break down overall or generative AI performance by one dimension."
+      "description": "Break down overall or generative AI performance for a website or platform property."
     },
     {
       "name": "inspect_url",
@@ -124,7 +128,9 @@
     "google",
     "search-console",
     "seo",
-    "analytics"
+    "analytics",
+    "generative-ai",
+    "platform-properties"
   ],
   "license": "MIT",
   "tools_generated": true

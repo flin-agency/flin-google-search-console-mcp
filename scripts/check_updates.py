@@ -83,20 +83,20 @@ def main() -> None:
                 return subprocess.check_output([uv, *args], env=env, text=True, timeout=120).strip()
             add_release(index, "0.1.8")
             assert launch() == "0.1.8"
-            add_release(index, "0.1.9")
-            add_release(index, "0.1.10rc1")
+            add_release(index, "0.1.10")
+            add_release(index, "0.1.11rc1")
             add_release(index, "0.2.0")
             add_release(index, "1.0.0")
-            assert launch() == "0.1.9", "Must bypass the cached version and exclude prereleases"
-            assert launch() == "0.1.9", "Repeated launches must keep working without a new installer"
+            assert launch() == "0.1.10", "Must bypass the cached version and exclude prereleases"
+            assert launch() == "0.1.10", "Repeated launches must keep working without a new installer"
             server.shutdown()
             server.server_close()
             refresh_index = args.index("--refresh-package")
             del args[refresh_index:refresh_index + 2]
             args.insert(2, "--offline")
-            assert launch() == "0.1.9", "Explicit offline fallback must use the cached compatible release"
+            assert launch() == "0.1.10", "Explicit offline fallback must use the cached compatible release"
             assert (token.read_bytes(), token.stat().st_mtime_ns, token.stat().st_mode) == before
-            print("Same launcher: 0.1.8 -> 0.1.9; prerelease/0.2/1.0 excluded; credentials and token unchanged; offline cache fallback verified.")
+            print("Same launcher: 0.1.8 -> 0.1.10; prerelease/0.2/1.0 excluded; credentials and token unchanged; offline cache fallback verified.")
         finally:
             server.shutdown()
             server.server_close()
