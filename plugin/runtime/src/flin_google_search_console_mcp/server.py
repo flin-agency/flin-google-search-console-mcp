@@ -35,6 +35,7 @@ except ImportError:
 from .auth import AuthenticationError, AuthenticationRequiredError, describe_auth_state
 from . import __version__
 from .config import ConfigurationError, load_settings, missing_required_env_vars
+from .google_login import login_status, start_login
 from .search_console import (
     PerformanceScope,
     UnsupportedAIReport,
@@ -83,6 +84,7 @@ mcp = FastMCP(
     name="flin-google-search-console-mcp",
     instructions=(
         "Read-only MCP server for Google Search Console performance analysis and URL inspection. "
+        "For OAuth call start_google_login and show the returned URL to the user. Never open it automatically. "
         "Use list_sites to discover websites and platform properties (YouTube, Instagram, TikTok, X). "
         "Use get_site for the platform and optional handle. Pass the exact returned site_url to performance tools. "
         "For AI Overviews and AI Mode combined, or AI in Discover, use scope='generativeAi' with search_type "
@@ -101,7 +103,7 @@ def _tool_error(exc: Exception) -> ToolError:
             "Named accounts must not refer to the default token file; omit account to use it."
         )
     elif isinstance(exc, AuthenticationRequiredError):
-        message = "oauth_required: Sign in to the selected Google account and try again."
+        message = "oauth_required: Use start_google_login and choose the intended Google account."
     elif isinstance(exc, AuthenticationError):
         message = (
             "authentication_failed: Check the saved credentials and token storage. "
@@ -110,7 +112,7 @@ def _tool_error(exc: Exception) -> ToolError:
     elif isinstance(exc, HttpError):
         status = exc.resp.status
         if status == 401:
-            message = "oauth_required: Google rejected the credentials. Sign in again."
+            message = "oauth_required: Google rejected the credentials. Use start_google_login."
         elif status == 403:
             message = (
                 "permission_denied: Google denied the request. "
@@ -159,13 +161,39 @@ def _read_only_tool(title: str, *, external: bool = True):
     ))
 
 
+@mcp.tool(annotations=ToolAnnotations(
+    title="Get a Google sign-in link",
+    readOnlyHint=False,
+    destructiveHint=False,
+    idempotentHint=False,
+    openWorldHint=True,
+))
+def start_google_login(account: str | None = None) -> dict[str, Any]:
+    """Return a manual Google account-selection URL. Never opens the browser.
+
+    Show the unchanged URL to the user and ask them to open it in their chosen
+    browser profile on this same computer. Keep this MCP process running.
+    Reauthorization replaces the OAuth token for the selected local account label.
+    """
+    try:
+        return start_login(load_settings(), account)
+    except Exception as exc:
+        raise _tool_error(exc) from None
+
+
+@_read_only_tool("Check Google sign-in progress", external=False)
+def google_login_status(login_id: str) -> dict[str, str]:
+    """Check the requested login without exposing its URL, code or credentials."""
+    return login_status(login_id)
+
+
 @_read_only_tool("Check Search Console connection", external=False)
 def connection_status(account: str | None = None) -> dict[str, str]:
     """Report local setup and running version; never sign in, refresh tokens or call Google.
 
     A saved token cannot prove that Google still accepts it: auth_status is unknown
     in that case, and live_access remains not_checked. Run list_sites explicitly
-    to sign in if needed and check access; it may display private property names.
+    after signing in to check access; it may display private property names.
     """
     result = {
         "server_version": __version__,
@@ -191,9 +219,9 @@ def connection_status(account: str | None = None) -> dict[str, str]:
         result["next_step"] = "Run list_sites to check Google access; saved credentials have not been verified online."
     elif state["status"] == "oauth_required":
         result["auth_status"] = "unauthenticated"
-        result["next_step"] = "Run list_sites and complete Google sign-in if prompted."
+        result["next_step"] = "Call start_google_login and open the link on this computer."
     else:
-        result["next_step"] = "Check or remove the invalid local token after stopping the server, then run list_sites to sign in."
+        result["next_step"] = "Check or remove the invalid local token after stopping the server, then call start_google_login."
     return result
 
 

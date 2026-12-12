@@ -1,7 +1,7 @@
 {
   "name": "flin-search-console",
   "displayName": "flin Search Console",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "Measure Google Search, Discover and News performance for websites and social or video profiles. Read generative AI clicks, impressions and CTR, look up platform handles, and inspect website URLs. Requires a Google Desktop OAuth client.",
   "author": {
     "name": "flin GmbH",

@@ -3,7 +3,7 @@
   "name": "flin-google-search-console-mcp",
   "display_name": "flin Search Console",
   "description": "Read Google Search Console AI and platform performance, find profile handles and inspect URLs.",
-  "long_description": "Find websites and YouTube, Instagram, TikTok or X profiles in Google Search Console. Look up each platform and optional handle, then reuse the exact property ID to query Google Search, Discover or News. Use scope='generativeAi' for clicks, impressions and CTR in AI Overviews and AI Mode combined, multimodal search or Discover. A Google Cloud Desktop OAuth client with the Search Console API enabled is required. Google sign-in opens in your browser on the first data request. OAuth tokens are stored locally; requests go to Google and results return to Claude. This extension exposes no Search Console write operations. At every server start, automatically checks PyPI for the latest stable server version in the supported 0.1 series (>=0.1.8,<0.2). Restart Claude to apply server updates; active sessions are not interrupted. Internet access is required at startup. Private extension configuration updates may still require a new bundle.",
+  "long_description": "Find websites and YouTube, Instagram, TikTok or X profiles in Google Search Console. Look up each platform and optional handle, then reuse the exact property ID to query Google Search, Discover or News. Use scope='generativeAi' for clicks, impressions and CTR in AI Overviews and AI Mode combined, multimodal search or Discover. A Google Cloud Desktop OAuth client with the Search Console API enabled is required. Use start_google_login to get the Google account-selection link and open it yourself. OAuth tokens are stored locally; requests go to Google and results return to Claude. This extension exposes no Search Console write operations. At every server start, automatically checks PyPI for the latest stable server version in the supported 0.1 series (>=0.1.8,<0.2). Restart Claude to apply server updates; active sessions are not interrupted. Internet access is required at startup. Private extension configuration updates may still require a new bundle.",
   "author": {
     "name": "flin GmbH",
     "email": "flin@flin.agency",
@@ -74,6 +74,14 @@
     }
   },
   "tools": [
+    {
+      "name": "start_google_login",
+      "description": "Get a Google account-selection link and open it yourself."
+    },
+    {
+      "name": "google_login_status",
+      "description": "Check a pending Google sign-in by its login ID."
+    },
     {
       "name": "connection_status",
       "description": "Check local setup and actual server version without signing in or calling Google."

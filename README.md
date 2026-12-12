@@ -5,7 +5,8 @@
 1. **[Desktop-Paket herunterladen](https://github.com/flin-agency/flin-google-search-console-mcp/releases/latest/download/flin-google-search-console-mcp.mcpb)** und in Claude Desktop unter **Einstellungen → Erweiterungen → Erweiterung installieren** importieren.
 2. **Google OAuth Client ID** und **Google OAuth Client Secret** aus dem Passwortmanager bzw. vom zuständigen Administrator eintragen. Optional: die freigegebene Standard-Property. Die Werte gehören zu einem Google-OAuth-Client vom Typ **Desktop-App**; die Search Console API muss aktiviert sein.
 3. In Claude: **„Führe connection_status aus.“** Das prüft die lokale Einrichtung, öffnet keinen Browser und ruft Google nicht auf. Bei `incomplete` zuerst die Einstellungen vervollständigen.
-4. Danach ausdrücklich: **„Führe list_sites aus und prüfe, ob meine freigegebene Property angezeigt wird.“** Bei Bedarf Google-Anmeldung im Browser abschliessen. Nur ein erfolgreicher Google-Aufruf bestätigt den Zugriff; ein vorhandenes Token genügt dafür nicht.
+4. Falls noch nicht angemeldet: **„Führe `start_google_login` aus und zeig mir den Link.“** Öffne `authorization_url` im gewünschten Browserprofil auf demselben Computer und wähle das richtige Google-Konto. Lass Claude geöffnet und prüfe `google_login_status` mit der erhaltenen `login_id`.
+5. Sobald der Status `authorized` ist: **„Führe `list_sites` aus und prüfe meine freigegebene Property.“** Erst der erfolgreiche Google-Aufruf bestätigt den Zugriff.
 5. Für den konkreten Datentest: **„Zeige mit get_site_summary die Klicks und Impressionen meiner ausgewählten Property für die letzte abgeschlossene Woche.“** Verwende die Property exakt aus `list_sites`. Ergebnisse können vertrauliche Daten enthalten.
 
 Windows und Intel-Macs bleiben unterstützt; Linux kann den Python-Server direkt
@@ -259,10 +260,10 @@ Run health_check for the Google Search Console MCP and show the full result.
 ```
 
 ```text
-List my Search Console sites.
+Start Google login and show me the returned sign-in URL.
 ```
 
-On the first authenticated tool call, the MCP opens a browser window. Sign in with the Google account that has Search Console access and approve the request.
+Call `start_google_login` to obtain a short-lived `authorization_url`. Open the link yourself in the browser profile you want, **on the same computer as the MCP**. Google asks you to choose an account. Approve access for the account that can read Search Console, keep Claude running, then check `google_login_status` with the returned `login_id`. Once `authorized`, run `list_sites`. Existing working tokens do not require a new login. Do not forward the link.
 
 After that:
 
@@ -335,7 +336,7 @@ Then pass `account` in tool calls:
 }
 ```
 
-The first call for a new account opens the OAuth browser flow and stores a separate token, for example `work.json`. Account names may contain only letters, numbers, `_`, `-`, and `.`.
+Call `start_google_login` with that account label and complete the returned link. A successful sign-in stores a separate token, for example `work.json`; signing in again with the same label replaces that token. Account names may contain only letters, numbers, `_`, `-`, and `.`.
 
 An account name must not resolve to the default token file, including case variants
 or filesystem aliases. With the default storage layout, `token` is reserved. Omit
@@ -392,6 +393,8 @@ Use the exact `site_url` returned by `list_sites`. Google supplies the platform 
 ## What This MCP Exposes
 
 - `connection_status` (local, no sign-in or Google request)
+- `start_google_login` (returns a manual Google account-selection link)
+- `google_login_status` (checks a returned login ID)
 - `health_check`
 - `list_sites` (websites and platform profiles)
 - `get_site` (one property, its permission level and available platform metadata)
@@ -523,7 +526,7 @@ uvx --refresh-package flin-google-search-console-mcp --prerelease disallow "flin
 
 - no usable token exists yet
 - the first browser-based login has not been completed
-- the stored refresh token is no longer usable and the browser flow must run again
+- the stored refresh token is no longer usable; call `start_google_login` for a new link
 
 `permission_denied`
 
@@ -591,6 +594,6 @@ Follow the [release checklist](docs/release.md), commit and push the reviewed
 changes, then tag the prepared version:
 
 ```bash
-git tag v0.1.10
-git push origin v0.1.10
+git tag v0.1.11
+git push origin v0.1.11
 ```

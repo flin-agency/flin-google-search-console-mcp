@@ -19,14 +19,14 @@ def test_mcp_advertises_read_only_annotations() -> None:
     async def list_tools():
         async with create_connected_server_and_client_session(server.mcp) as client:
             response = await client.list_tools()
-            assert len(response.tools) == 10
+            assert len(response.tools) == 12
             for tool in response.tools:
                 assert tool.annotations is not None
                 assert tool.annotations.title
-                assert tool.annotations.readOnlyHint is True
+                assert tool.annotations.readOnlyHint is (tool.name != "start_google_login")
                 assert tool.annotations.destructiveHint is False
-                assert tool.annotations.idempotentHint is True
-                assert tool.annotations.openWorldHint is (tool.name not in {"health_check", "connection_status"})
+                assert tool.annotations.idempotentHint is (tool.name != "start_google_login")
+                assert tool.annotations.openWorldHint is (tool.name not in {"health_check", "connection_status", "google_login_status"})
 
     asyncio.run(list_tools())
 
@@ -584,7 +584,7 @@ def test_connection_status_leaves_token_bytes_and_permissions_unchanged(tmp_path
     def forbidden(*args, **kwargs):
         pytest.fail('Status must not call Google, refresh credentials or start OAuth')
     monkeypatch.setattr(auth, '_refresh_credentials', forbidden)
-    monkeypatch.setattr(auth, '_run_installed_app_flow', forbidden)
+    monkeypatch.setattr(server, 'start_login', forbidden)
     monkeypatch.setattr(server, 'list_sites_data', forbidden)
     result = server.connection_status()
     assert result['configuration_status'] == 'configured'

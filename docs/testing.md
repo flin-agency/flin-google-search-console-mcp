@@ -129,7 +129,7 @@ npx -y @modelcontextprotocol/inspector --cli \
 
 Expected:
 
-- A browser window opens
+- Copy the link from `start_google_login` into the intended browser profile on the same computer
 - You complete Google login and consent
 - The MCP writes a local token file
 

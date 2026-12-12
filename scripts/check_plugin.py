@@ -68,7 +68,7 @@ async def check_plugin(bundle: Path) -> None:
         ))
         assert not token_dir.exists(), "Smoke test must not log in or write OAuth tokens."
         assert not (root / "runtime/.venv").exists(), "Dependencies must stay outside the plugin."
-        print(f"Plugin {manifest['version']}: {len(EXPECTED_TOOLS)} read-only tools, descriptions, configuration and error responses verified.")
+        print(f"Plugin {manifest['version']}: {len(EXPECTED_TOOLS)} tools, descriptions, configuration and error responses verified.")
 
 
 def main() -> None:
