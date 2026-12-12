@@ -60,7 +60,7 @@ def test_get_credentials_loads_valid_credentials_from_token_file(
         lambda info, scopes: credentials,
     )
 
-    result = auth.get_credentials(settings=_settings(token_path), interactive=False)
+    result = auth.get_credentials(settings=_settings(token_path))
 
     assert result is credentials
 
@@ -86,7 +86,6 @@ def test_get_credentials_loads_named_account_credentials_from_token_dir(
     result = auth.get_credentials(
         settings=_settings(default_token_path),
         account="work",
-        interactive=False,
     )
 
     assert result is credentials
@@ -113,7 +112,7 @@ def test_get_credentials_refreshes_expired_credentials(
     )
     monkeypatch.setattr(auth, "_refresh_credentials", lambda creds: creds.refresh(None))
 
-    result = auth.get_credentials(settings=_settings(token_path), interactive=False)
+    result = auth.get_credentials(settings=_settings(token_path))
 
     assert result is credentials
     assert credentials.refresh_calls == 1
@@ -126,7 +125,7 @@ def test_get_credentials_requires_interactive_auth_when_token_file_is_missing(
     token_path = tmp_path / "missing-token.json"
 
     with pytest.raises(auth.AuthenticationRequiredError):
-        auth.get_credentials(settings=_settings(token_path), interactive=False)
+        auth.get_credentials(settings=_settings(token_path))
 
 
 def test_get_credentials_raises_clean_error_for_corrupted_token_file(
@@ -137,25 +136,7 @@ def test_get_credentials_raises_clean_error_for_corrupted_token_file(
     token_path.chmod(0o600)
 
     with pytest.raises(auth.AuthenticationError):
-        auth.get_credentials(settings=_settings(token_path), interactive=False)
-
-
-def test_get_credentials_runs_installed_app_flow_when_interactive(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    token_path = tmp_path / "missing-token.json"
-    credentials = FakeCredentials(valid=True, payload={"token": "interactive"})
-
-    monkeypatch.setattr(
-        auth,
-        "_run_installed_app_flow",
-        lambda settings: credentials,
-    )
-
-    result = auth.get_credentials(settings=_settings(token_path), interactive=True)
-
-    assert result is credentials
-    assert json.loads(token_path.read_text(encoding="utf-8")) == {"token": "interactive"}
+        auth.get_credentials(settings=_settings(token_path))
 
 
 def test_save_credentials_writes_private_file_and_directory_permissions(
@@ -255,39 +236,6 @@ def test_save_credentials_rejects_symlink_token_paths(tmp_path: Path) -> None:
     assert json.loads(token_target.read_text(encoding="utf-8")) == {"token": "original"}
 
 
-def test_run_installed_app_flow_suppresses_stdout_authorization_prompt(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    import google_auth_oauthlib.flow as oauth_flow
-
-    captured: dict[str, object] = {}
-
-    class FakeFlow:
-        def run_local_server(self, **kwargs: object) -> str:
-            captured["kwargs"] = kwargs
-            return "credentials"
-
-    class FakeInstalledAppFlow:
-        @staticmethod
-        def from_client_config(client_config: dict[str, object], scopes: tuple[str, ...], **kwargs: object) -> FakeFlow:
-            captured["flow_kwargs"] = kwargs
-            captured["client_config"] = client_config
-            captured["scopes"] = scopes
-            return FakeFlow()
-
-    monkeypatch.setattr(oauth_flow, "InstalledAppFlow", FakeInstalledAppFlow)
-
-    result = auth._run_installed_app_flow(_settings(tmp_path / "token.json"))
-
-    assert result == "credentials"
-    assert captured["scopes"] == auth.SEARCH_CONSOLE_SCOPES
-    assert captured["kwargs"]["prompt"] == "consent select_account"
-    assert captured["kwargs"]["authorization_prompt_message"] == ""
-    assert captured["kwargs"]["host"] == "127.0.0.1"
-    assert captured["kwargs"]["timeout_seconds"] == 300
-    assert captured["flow_kwargs"]["autogenerate_code_verifier"] is True
-
-
 def test_describe_auth_state_omits_token_path_when_oauth_is_required(
     tmp_path: Path,
 ) -> None:
@@ -360,7 +308,6 @@ def test_loading_unsafe_token_storage_never_builds_credentials(tmp_path, monkeyp
     def forbidden(*args, **kwargs):
         pytest.fail("Unsafe token data must never be used or start OAuth")
     monkeypatch.setattr(auth, "_build_credentials_from_info", forbidden)
-    monkeypatch.setattr(auth, "_run_installed_app_flow", forbidden)
     try:
         with pytest.raises(auth.AuthenticationError):
             auth.get_credentials(settings=_settings(token))

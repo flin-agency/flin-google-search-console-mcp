@@ -5,7 +5,7 @@ Use this guide when operating `flin-google-search-console-mcp` from Claude or MC
 ## Recommended call order
 
 1. Run `health_check`
-2. Run `list_sites`
+2. If needed, call `start_google_login` and open the returned link yourself. Check `google_login_status` before running `list_sites`
 3. If needed, set or pass the correct `site_url`
 4. Run `get_site_summary` for a quick baseline
 5. Run `get_top_queries` or `get_top_pages` for common investigations
@@ -14,7 +14,7 @@ Use this guide when operating `flin-google-search-console-mcp` from Claude or MC
 
 ## Auth behavior
 
-- The first auth-required call can open a browser window
+- Data tools never open a browser. Request a short-lived link with `start_google_login` and open it on the computer running the MCP.
 - Tokens are stored locally by the MCP
 - Access tokens refresh automatically
 - If the stored refresh token fails, the MCP requires interactive OAuth again
