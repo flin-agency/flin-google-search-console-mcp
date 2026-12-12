@@ -16,6 +16,8 @@ from mcp.client.stdio import stdio_client
 
 
 EXPECTED_TOOLS = {
+    "start_google_login",
+    "google_login_status",
     "connection_status", "health_check", "list_sites", "get_site", "get_site_summary", "query_performance",
     "get_top_queries", "get_top_pages", "get_dimension_breakdown", "inspect_url",
 }
@@ -30,9 +32,9 @@ async def verify_server(parameters: StdioServerParameters, expected_version: str
             assert {tool.name for tool in response.tools} == EXPECTED_TOOLS
             for tool in response.tools:
                 assert tool.annotations and tool.annotations.title
-                assert tool.annotations.readOnlyHint is True
+                assert tool.annotations.readOnlyHint is (tool.name != "start_google_login")
                 assert tool.annotations.destructiveHint is False
-                assert tool.annotations.openWorldHint is (tool.name not in {"health_check", "connection_status"})
+                assert tool.annotations.openWorldHint is (tool.name not in {"health_check", "connection_status", "google_login_status"})
                 if tool.name in {"get_site_summary", "get_top_pages", "get_dimension_breakdown", "query_performance"}:
                     fields = tool.inputSchema["properties"]
                     assert "generativeAi" in fields["scope"]["description"]
@@ -46,7 +48,7 @@ async def verify_server(parameters: StdioServerParameters, expected_version: str
                 "server_version": expected_version or status.structuredContent["server_version"],
                 "configuration_status": "configured", "auth_status": "unauthenticated",
                 "live_access": "not_checked",
-                "next_step": "Run list_sites and complete Google sign-in if prompted.",
+                "next_step": "Call start_google_login and open the link on this computer.",
             }
             health = await client.call_tool("health_check", {})
             assert not health.isError
